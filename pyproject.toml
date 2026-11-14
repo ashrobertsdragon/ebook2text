@@ -16,6 +16,7 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
   "Topic :: Text Processing"
 ]
@@ -35,13 +36,13 @@ Repository = "https://github.com/ashrobertsdragon/ebook2text"
 
 [project.optional-dependencies]
 all = ["ebook2text[gemini,anthropic]"]
-anthropic = ["anthropic>=0.40.0"]
-gemini = ["google-genai>=1.0.0"]
+anthropic = ["anthropic>=2.8.0"]
+gemini = ["google-genai>=3.3.0"]
 
 [dependency-groups]
 dev = [
-  "anthropic>=0.40.0",
-  "google-genai>=1.0.0",
+  "anthropic>=2.8.0",
+  "google-genai>=3.3.0",
   "pytest>=8.3.3",
   "pytest-mock>=3.14.0",
 ]
