@@ -16,3 +16,4 @@ build/
 
 .python-version
 .qodo
+uv.lock
