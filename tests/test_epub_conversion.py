@@ -155,6 +155,7 @@ class TestEpubContentRetention:
         converter.text_extractor = epub_text_extractor
         converter._chapter_separator = "\n***\n"
         converter.max_lines_to_check = 6
+        converter._saw_chapter_marker = False
         return converter
 
     def test_calibre_split_names_are_kept(self, epub_text_extractor, metadata):
@@ -187,15 +188,37 @@ class TestEpubContentRetention:
         chapters = list(converter.parse_file())
         assert chapters == ["Real content."]
 
-    def test_unmarked_sections_keep_full_text(
+    def test_unmarked_non_split_sections_are_dropped(
         self, epub_text_extractor, metadata
     ):
         book = _memory_book(
             [("part1.html", "<p>Some body text, no heading.</p>")]
         )
         converter = self._converter(book, epub_text_extractor, metadata)
+        assert list(converter.parse_file()) == []
+
+    def test_split_stream_drops_lead_chunks(
+        self, epub_text_extractor, metadata
+    ):
+        book = _memory_book(
+            [
+                (
+                    "index_split_000.html",
+                    "<p>Preface words here.</p>",
+                ),
+                (
+                    "index_split_001.html",
+                    "<p>Chapter One</p><p>First body.</p>",
+                ),
+                (
+                    "index_split_002.html",
+                    "<p>Continuation body.</p>",
+                ),
+            ]
+        )
+        converter = self._converter(book, epub_text_extractor, metadata)
         chapters = list(converter.parse_file())
-        assert chapters == ["Some body text, no heading."]
+        assert chapters == ["First body.", "Continuation body."]
 
     def test_marked_chapter_includes_image_ocr_text(
         self, epub_text_extractor, metadata

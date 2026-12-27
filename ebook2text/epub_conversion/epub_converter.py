@@ -23,12 +23,25 @@ def _is_skippable_file(file_name: str, metadata: dict) -> bool:
     """
     title = (metadata.get("title") or "").lower()
     author = (metadata.get("author") or "").lower()
-    lowered = file_name.lower()
+    lowered = (file_name or "").lower()
     if title and lowered.startswith(title):
         return True
     if author and lowered.startswith(author):
         return True
     return PurePosixPath(lowered).stem in NOT_CHAPTER
+
+
+def _is_split_chunk(file_name: str) -> bool:
+    """
+    Whether the item is part of a Calibre-style split chapter stream.
+
+    Such chunks share one chapter flow across files, so once the first
+    chapter marker is seen the unmarked chunks that follow are chapter
+    continuations rather than front matter.
+    """
+    return (
+        PurePosixPath(file_name or "").stem.lower().startswith("index_split_")
+    )
 
 
 class EpubConverter:
@@ -72,6 +85,7 @@ class EpubConverter:
         self.text_extractor = text_extractor
         self._chapter_separator = "\n***\n"
         self.max_lines_to_check = 6
+        self._saw_chapter_marker = False
 
     def _read_file(self, file_path: Path) -> EpubBook:
         """Reads Epub file from the file path using Ebooklib package"""
@@ -98,9 +112,9 @@ class EpubConverter:
 
         Returns:
             str: String containing the text of the chapter. Items with
-                no chapter heading keep their full text instead of
-                being discarded, so unmarked sections and chapter
-                continuations are preserved.
+                no chapter heading are discarded, except Calibre-style
+                ``index_split_*`` chunks after the first chapter marker,
+                which are continuations of the chapter stream.
         """
         text_elements = ["p", "img", "h1", "h2", "h3", "h4", "h5", "h6"]
         soup = BeautifulSoup(item.content or "", "html.parser")
@@ -108,14 +122,19 @@ class EpubConverter:
 
         marker_at: int | None = None
         for i, element in enumerate(elements[: self.max_lines_to_check]):
-            if element.name == "img":
-                continue
             text = self.text_extractor.extract_text(element, self.epub_book)
             if any(word in NOT_CHAPTER for word in text.split()):
                 return ""
             if is_chapter(text):
                 marker_at = i + 1
                 break
+        if marker_at is not None:
+            self._saw_chapter_marker = True
+        elif not (
+            self._saw_chapter_marker
+            and _is_split_chunk(getattr(item, "file_name", ""))
+        ):
+            return ""
         parts: list[str] = []
         for tag in elements[marker_at or 0 :]:
             if tag.name == "img":
@@ -140,6 +159,7 @@ class EpubConverter:
             str: The cleaned text of the chapters separated by the chapter
                 separator.
         """
+        self._saw_chapter_marker = False
         for item in self._get_items():
             if (
                 item.get_type() == ebooklib.ITEM_DOCUMENT
