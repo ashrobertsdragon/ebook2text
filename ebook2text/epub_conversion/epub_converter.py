@@ -1,5 +1,5 @@
 from collections.abc import Generator
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import ebooklib
 from bs4 import BeautifulSoup
@@ -9,9 +9,39 @@ from ebooklib.epub import EpubException
 from ebook2text import logger
 from ebook2text._exceptions import EpubConversionError
 from ebook2text._types import EpubBook, EpubItem, ResultSet, Tag
-from ebook2text.chapter_check import NOT_CHAPTER, is_chapter, is_not_chapter
+from ebook2text.chapter_check import NOT_CHAPTER, is_chapter
 from ebook2text.epub_conversion.epub_text_extractor import EpubTextExtractor
 from ebook2text.text_utilities import desmarten_text
+
+
+def _is_skippable_file(file_name: str, metadata: dict) -> bool:
+    """
+    Decide whether an EPUB item is front/back matter by file name.
+
+    Only exact file stems count: prefix matching also discards real
+    content such as Calibre's ``index_split_*.html`` chunks.
+    """
+    title = (metadata.get("title") or "").lower()
+    author = (metadata.get("author") or "").lower()
+    lowered = (file_name or "").lower()
+    if title and lowered.startswith(title):
+        return True
+    if author and lowered.startswith(author):
+        return True
+    return PurePosixPath(lowered).stem in NOT_CHAPTER
+
+
+def _is_split_chunk(file_name: str) -> bool:
+    """
+    Whether the item is part of a Calibre-style split chapter stream.
+
+    Such chunks share one chapter flow across files, so once the first
+    chapter marker is seen the unmarked chunks that follow are chapter
+    continuations rather than front matter.
+    """
+    return (
+        PurePosixPath(file_name or "").stem.lower().startswith("index_split_")
+    )
 
 
 class EpubConverter:
@@ -55,6 +85,7 @@ class EpubConverter:
         self.text_extractor = text_extractor
         self._chapter_separator = "\n***\n"
         self.max_lines_to_check = 6
+        self._saw_chapter_marker = False
 
     def _read_file(self, file_path: Path) -> EpubBook:
         """Reads Epub file from the file path using Ebooklib package"""
@@ -80,24 +111,39 @@ class EpubConverter:
             item: ebooklib item representing a chapter.
 
         Returns:
-            str: String containing the text of the chapter.
+            str: String containing the text of the chapter. Items with
+                no chapter heading are discarded, except Calibre-style
+                ``index_split_*`` chunks after the first chapter marker,
+                which are continuations of the chapter stream.
         """
         text_elements = ["p", "img", "h1", "h2", "h3", "h4", "h5", "h6"]
-        soup = BeautifulSoup(item.content, "html.parser")
+        soup = BeautifulSoup(item.content or "", "html.parser")
         elements: ResultSet[Tag] = soup.find_all(text_elements)
 
+        marker_at: int | None = None
         for i, element in enumerate(elements[: self.max_lines_to_check]):
             text = self.text_extractor.extract_text(element, self.epub_book)
             if any(word in NOT_CHAPTER for word in text.split()):
                 return ""
-            elif is_chapter(text):
-                starting_line = i + 1
-                return "\n".join(
-                    tag.get_text().strip()
-                    for tag in elements[starting_line:]
-                    if tag != "img"
+            if is_chapter(text):
+                marker_at = i + 1
+                break
+        if marker_at is not None:
+            self._saw_chapter_marker = True
+        elif not (
+            self._saw_chapter_marker
+            and _is_split_chunk(getattr(item, "file_name", ""))
+        ):
+            return ""
+        parts: list[str] = []
+        for tag in elements[marker_at or 0 :]:
+            if tag.name == "img":
+                parts.append(
+                    self.text_extractor.extract_text(tag, self.epub_book)
                 )
-        return ""
+            else:
+                parts.append(tag.get_text().strip())
+        return "\n".join(parts)
 
     def clean_text(self, text: str) -> str:
         """
@@ -113,10 +159,11 @@ class EpubConverter:
             str: The cleaned text of the chapters separated by the chapter
                 separator.
         """
+        self._saw_chapter_marker = False
         for item in self._get_items():
             if (
                 item.get_type() == ebooklib.ITEM_DOCUMENT
-                and not is_not_chapter(item.file_name.lower(), self.metadata)
+                and not _is_skippable_file(item.file_name, self.metadata)
             ):
                 if chapter_text := self._process_chapter_text(item):
                     yield self.clean_text(chapter_text)
