@@ -131,3 +131,54 @@ class TestEpubTextExtractor:
         element = soup.find("p")
         result = epub_text_extractor.extract_text(element)
         assert result == "This is a sample paragraph with nested elements."
+
+
+def _book_with_image(src_href, uid="unrelated-id"):
+    """Build an in-memory book whose image id differs from its src."""
+    from ebooklib import epub as _epub
+
+    book = _epub.EpubBook()
+    book.add_item(
+        _epub.EpubItem(
+            uid=uid,
+            file_name=src_href,
+            media_type="image/jpeg",
+            content=b"\xff\xd8\xfffakejpeg",
+        )
+    )
+    return book
+
+
+def _img_element(src):
+    soup = BeautifulSoup(f'<img src="{src}"/>', "html.parser")
+    return soup.find("img")
+
+
+class TestEpubImageHrefLookup:
+    def test_resolves_relative_href_src(self, epub_text_extractor):
+        book = _book_with_image("images/pic.jpg")
+        files = epub_text_extractor._get_image_file(
+            _img_element("images/pic.jpg"), book
+        )
+        assert len(files) == 1
+
+    def test_resolves_src_with_fragment_and_escapes(self, epub_text_extractor):
+        book = _book_with_image("images/my pic.jpg")
+        files = epub_text_extractor._get_image_file(
+            _img_element("images/my%20pic.jpg#frag"), book
+        )
+        assert len(files) == 1
+
+    def test_extract_text_uses_ocr_for_href_image(self, epub_text_extractor):
+        book = _book_with_image("images/pic.jpg")
+        result = epub_text_extractor.extract_text(
+            _img_element("images/pic.jpg"), book
+        )
+        assert result == "Chapter One"
+
+    def test_missing_image_still_raises(self, epub_text_extractor):
+        book = _book_with_image("images/pic.jpg")
+        with pytest.raises(ValueError, match="Image item not found"):
+            epub_text_extractor._get_image_file(
+                _img_element("images/gone.jpg"), book
+            )

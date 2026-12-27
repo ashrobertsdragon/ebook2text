@@ -1,4 +1,5 @@
 from pathlib import PurePosixPath
+from urllib.parse import unquote
 
 from ebook2text._types import EpubBook, Tag
 from ebook2text.ai_providers import OCRProvider, get_ocr_provider
@@ -38,6 +39,39 @@ class EpubTextExtractor:
             raise ValueError("Book is not provided")
         return self._extract_image_text(element, book)
 
+    @staticmethod
+    def _find_image(book: EpubBook, src: str):
+        """
+        Locate an image item by href or id.
+
+        Manifest ids rarely match the relative ``src`` used in the
+        document (e.g. ``images/00004.jpg``), so every reasonable
+        spelling is tried before giving up.
+        """
+        base = PurePosixPath(src).name
+        for candidate in (src, base):
+            if not candidate:
+                continue
+            for lookup in (
+                book.get_item_with_href,
+                book.get_item_with_id,
+            ):
+                try:
+                    image = lookup(candidate)
+                except Exception:
+                    image = None
+                if image is not None:
+                    return image
+        if base:
+            for item in book.get_items():
+                for attr in ("href", "file_name"):
+                    value = getattr(item, attr, "") or ""
+                    if value and (
+                        value == src or PurePosixPath(value).name == base
+                    ):
+                        return item
+        return None
+
     def _get_image_file(self, element: Tag, book: EpubBook) -> list:
         """
         Extracts images from the EPUB file.
@@ -50,10 +84,8 @@ class EpubTextExtractor:
         """
         if element.name != "img":
             raise ValueError("Element is not an image")
-        src = str(element.get("src"))
-        image = book.get_item_with_id(src) or book.get_item_with_id(
-            PurePosixPath(src).name
-        )
+        src = unquote(str(element.get("src") or "").split("#")[0])
+        image = self._find_image(book, src) if src else None
         if image is None:
             raise ValueError(f"Image item not found for src: {src}")
         return [encode_image_bytes(image.get_content())]
