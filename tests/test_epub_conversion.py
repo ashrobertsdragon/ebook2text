@@ -131,3 +131,94 @@ class TestEpubTextExtractor:
         element = soup.find("p")
         result = epub_text_extractor.extract_text(element)
         assert result == "This is a sample paragraph with nested elements."
+
+
+def _memory_book(items):
+    """Build an in-memory EPUB from (file_name, html) pairs."""
+    from ebooklib import epub as _epub
+
+    book = _epub.EpubBook()
+    for file_name, content in items:
+        book.add_item(
+            _epub.EpubHtml(
+                title=file_name, file_name=file_name, content=content
+            )
+        )
+    return book
+
+
+class TestEpubContentRetention:
+    def _converter(self, book, epub_text_extractor, metadata):
+        converter = EpubConverter.__new__(EpubConverter)
+        converter.epub_book = book
+        converter.metadata = metadata
+        converter.text_extractor = epub_text_extractor
+        converter._chapter_separator = "\n***\n"
+        converter.max_lines_to_check = 6
+        return converter
+
+    def test_calibre_split_names_are_kept(self, epub_text_extractor, metadata):
+        book = _memory_book(
+            [
+                (
+                    "index_split_001.html",
+                    "<p>Chapter One</p><p>Split chapter body.</p>",
+                )
+            ]
+        )
+        converter = self._converter(book, epub_text_extractor, metadata)
+        chapters = list(converter.parse_file())
+        assert chapters == ["Split chapter body."]
+
+    def test_front_matter_stems_are_skipped(
+        self, epub_text_extractor, metadata
+    ):
+        book = _memory_book(
+            [
+                ("toc.html", "<p>Table of Contents</p>"),
+                ("cover.xhtml", "<p>Cover</p>"),
+                (
+                    "chapter1.html",
+                    "<p>Chapter One</p><p>Real content.</p>",
+                ),
+            ]
+        )
+        converter = self._converter(book, epub_text_extractor, metadata)
+        chapters = list(converter.parse_file())
+        assert chapters == ["Real content."]
+
+    def test_unmarked_sections_keep_full_text(
+        self, epub_text_extractor, metadata
+    ):
+        book = _memory_book(
+            [("part1.html", "<p>Some body text, no heading.</p>")]
+        )
+        converter = self._converter(book, epub_text_extractor, metadata)
+        chapters = list(converter.parse_file())
+        assert chapters == ["Some body text, no heading."]
+
+    def test_marked_chapter_includes_image_ocr_text(
+        self, epub_text_extractor, metadata
+    ):
+        from ebooklib import epub as _epub
+
+        book = _memory_book(
+            [
+                (
+                    "chapter1.html",
+                    '<p>Chapter One</p><img src="images/pic.jpg"/>'
+                    "<p>After image.</p>",
+                )
+            ]
+        )
+        book.add_item(
+            _epub.EpubItem(
+                uid="pic.jpg",
+                file_name="images/pic.jpg",
+                media_type="image/jpeg",
+                content=b"\xff\xd8\xfffakejpeg",
+            )
+        )
+        converter = self._converter(book, epub_text_extractor, metadata)
+        chapters = list(converter.parse_file())
+        assert chapters == ["Chapter One\nAfter image."]
