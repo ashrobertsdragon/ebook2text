@@ -117,6 +117,14 @@ class TestIsChapter:
     def test_invalid_chapter(self):
         assert not is_chapter("Introduction")
 
+    def test_lone_index_letters_are_not_chapters(self):
+        assert not is_chapter("C")
+        assert not is_chapter("D")
+        assert not is_chapter("M")
+        assert is_chapter("I")
+        assert is_chapter("V")
+        assert is_chapter("XIV")
+
 
 class TestIsChapterSections:
     def test_keyword_plus_number(self):

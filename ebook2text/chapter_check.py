@@ -277,7 +277,14 @@ def is_chapter(s: str) -> bool:
     lower_s = s.lower().strip()
     if lower_s.startswith("chapter"):
         return True
-    if len(lower_s.split()) == 1 and is_number(lower_s.strip(".:)#")):
+    token = lower_s.strip(".:)#")
+    if (
+        len(lower_s.split()) == 1
+        and token not in {"c", "d", "m"}
+        and is_number(token)
+    ):
+        # Lone C/D/M lines are index letters or initials, never chapters;
+        # I/V/X/L stay valid as low chapter numbers.
         return True
     if _NUMBERED_RE.match(lower_s) or _ROMAN_NUMBERED_RE.match(lower_s):
         return True
