@@ -138,6 +138,14 @@ class TestIsChapterSections:
         assert is_chapter("IV. The Title")
         assert is_chapter("iii. the turning point")
 
+    def test_glued_number_headings(self):
+        assert is_chapter("1Everybody Writes")
+        assert is_chapter("10Swap Places")
+        assert is_chapter("IVTitle")
+        assert is_chapter("Part IWriting Rules")
+        assert not is_chapter("3d printing primer")
+        assert not is_chapter("Ivy League schools")
+
     def test_keyword_alone_is_not_chapter(self):
         assert not is_chapter("Part")
         assert not is_chapter("Step by step")

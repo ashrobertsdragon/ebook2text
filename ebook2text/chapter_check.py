@@ -232,6 +232,15 @@ _SECTION_KEYWORDS = frozenset(
 
 _NUMBERED_RE = re.compile(r"^[0-9]{1,3}[.\)]\s+\S")
 _ROMAN_NUMBERED_RE = re.compile(r"^[ivxlcm]{1,6}[.\)]\s+\S")
+_GLUED_NUMBER_RE = re.compile(r"^[0-9]{1,3}(?=[A-Z])")
+_GLUED_ROMAN_RE = re.compile(r"^[IVXLCM]{1,6}(?=[A-Z])")
+_SECTION_GLUED_RE = re.compile(
+    r"^(part|lesson|step|stage|phase|act|day|week|rule|tip|secret|law|"
+    r"principle|habit|mistake|exercise|book|unit|module)"
+    r"[\s#.:]*([IVXLCM]+|\d{1,3})(?=[\s#.:,;!?A-Z]|$)",
+    re.IGNORECASE,
+)
+_PUNCT = ".:)#,"
 _ALLCAPS_RE = re.compile(r"^[A-Z0-9][A-Z0-9\s'&,\-:;!/()]{1,49}$")
 
 
@@ -245,8 +254,21 @@ def _is_section_heading(lower_s: str) -> bool:
     rest = lower_s[len(words[0]) :].lstrip(" \t#.:")
     if not rest:
         return False
-    token = rest.split()[0].rstrip(".:)#")
+    token = rest.split()[0].rstrip(_PUNCT)
     return bool(token) and is_number(token)
+
+
+def _is_glued_roman_heading(stripped: str) -> bool:
+    """Match numerals glued to a heading word, such as "IVTitle".
+
+    A bare capital run glued to more capitals ("CONTENTS") is an
+    ordinary shout-case word, not a numeral, so the remainder must
+    contain a lowercase letter to count.
+    """
+    match = _GLUED_ROMAN_RE.match(stripped)
+    if not match:
+        return False
+    return re.search(r"[a-z]", stripped[match.end() :]) is not None
 
 
 def _is_allcaps_heading(text: str) -> bool:
@@ -277,7 +299,7 @@ def is_chapter(s: str) -> bool:
     lower_s = s.lower().strip()
     if lower_s.startswith("chapter"):
         return True
-    token = lower_s.strip(".:)#")
+    token = lower_s.strip(_PUNCT)
     if (
         len(lower_s.split()) == 1
         and token not in {"c", "d", "m"}
@@ -288,9 +310,12 @@ def is_chapter(s: str) -> bool:
         return True
     if _NUMBERED_RE.match(lower_s) or _ROMAN_NUMBERED_RE.match(lower_s):
         return True
-    if _is_section_heading(lower_s):
+    stripped = s.strip()
+    if _GLUED_NUMBER_RE.match(stripped) or _is_glued_roman_heading(stripped):
         return True
-    return _is_allcaps_heading(s.strip())
+    if _is_section_heading(lower_s) or _SECTION_GLUED_RE.match(stripped):
+        return True
+    return _is_allcaps_heading(stripped)
 
 
 def is_not_chapter(paragraph: str, metadata: dict) -> bool:

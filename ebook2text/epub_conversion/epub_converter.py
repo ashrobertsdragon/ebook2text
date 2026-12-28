@@ -13,6 +13,11 @@ from ebook2text.chapter_check import NOT_CHAPTER, is_chapter
 from ebook2text.epub_conversion.epub_text_extractor import EpubTextExtractor
 from ebook2text.text_utilities import desmarten_text
 
+# Front/back matter signals are short lines ("About the Author",
+# "Copyright ..."); body prose that merely mentions such a word runs
+# longer and must not discard the item.
+_TRIGGER_MAX_LEN = 64
+
 
 def _is_skippable_file(file_name: str, metadata: dict) -> bool:
     """
@@ -123,16 +128,19 @@ class EpubConverter:
         marker_at: int | None = None
         for i, element in enumerate(elements[: self.max_lines_to_check]):
             text = self.text_extractor.extract_text(element, self.epub_book)
-            # Image OCR is too unreliable for drop decisions: a decorative
-            # ornament OCRing as "contents" must not discard real chapters.
-            # Images can still form chapter markers (e.g. scanned headings).
-            if element.name != "img" and any(
-                word in NOT_CHAPTER for word in text.split()
-            ):
-                return ""
             if is_chapter(text):
                 marker_at = i + 1
                 break
+            # Only short lines signal front/back matter: body prose
+            # mentioning "page", "forward", or "about" must not discard
+            # real chapters. Image OCR is too unreliable for drop
+            # decisions at all, but images can still form markers.
+            if (
+                element.name != "img"
+                and len(text) <= _TRIGGER_MAX_LEN
+                and any(word in NOT_CHAPTER for word in text.split())
+            ):
+                return ""
         if marker_at is not None:
             self._saw_chapter_marker = True
         elif not (

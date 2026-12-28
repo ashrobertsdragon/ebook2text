@@ -275,6 +275,46 @@ class TestEpubContentRetention:
         converter = self._converter(book, epub_text_extractor, metadata)
         assert list(converter.parse_file()) == []
 
+    def test_marker_beats_trigger_word(self, epub_text_extractor, metadata):
+        book = _memory_book(
+            [
+                (
+                    "part7.html",
+                    "<p>Part 7, Mechanics: Odds and Ends about Language</p>"
+                    "<p>Body.</p>",
+                )
+            ]
+        )
+        converter = self._converter(book, epub_text_extractor, metadata)
+        chapters = list(converter.parse_file())
+        assert chapters == ["Body."]
+
+    def test_long_body_trigger_ignored(self, epub_text_extractor, metadata):
+        long_line = (
+            "The reader doesn't turn the page because of a hunger "
+            "to applaud, said the wise editor yesterday morning."
+        )
+        assert len(long_line) > 64
+        book = _memory_book(
+            [
+                (
+                    "chapter1.html",
+                    f"<p>{long_line}</p><p>Chapter One</p><p>Body.</p>",
+                )
+            ]
+        )
+        converter = self._converter(book, epub_text_extractor, metadata)
+        chapters = list(converter.parse_file())
+        assert chapters == ["Body."]
+
+    def test_glued_heading_kept(self, epub_text_extractor, metadata):
+        book = _memory_book(
+            [("c01.html", "<p>1Everybody Writes</p><p>Body text here.</p>")]
+        )
+        converter = self._converter(book, epub_text_extractor, metadata)
+        chapters = list(converter.parse_file())
+        assert chapters == ["Body text here."]
+
     def test_marked_chapter_includes_image_ocr_text(
         self, epub_text_extractor, metadata
     ):
