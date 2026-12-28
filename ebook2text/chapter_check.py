@@ -1,3 +1,5 @@
+import re
+
 NOT_CHAPTER = {
     "about",
     "acknowledgements",
@@ -204,18 +206,84 @@ def is_number(s: str) -> bool:
     return s.isdigit() or is_roman_numeral(s) or is_spelled_out_number(s)
 
 
+_SECTION_KEYWORDS = frozenset(
+    {
+        "part",
+        "lesson",
+        "step",
+        "stage",
+        "phase",
+        "act",
+        "day",
+        "week",
+        "rule",
+        "tip",
+        "secret",
+        "law",
+        "principle",
+        "habit",
+        "mistake",
+        "exercise",
+        "book",
+        "unit",
+        "module",
+    }
+)
+
+_NUMBERED_RE = re.compile(r"^[0-9]{1,3}[.\)]\s+\S")
+_ROMAN_NUMBERED_RE = re.compile(r"^[ivxlcm]{1,6}[.\)]\s+\S")
+_ALLCAPS_RE = re.compile(r"^[A-Z0-9][A-Z0-9\s'&,\-:;!/()]{1,49}$")
+
+
+def _is_section_heading(lower_s: str) -> bool:
+    """
+    Match keyword-plus-number headings such as "Part 1" or "Lesson One".
+    """
+    words = lower_s.split()
+    if not words or words[0] not in _SECTION_KEYWORDS:
+        return False
+    rest = lower_s[len(words[0]) :].lstrip(" \t#.:")
+    if not rest:
+        return False
+    token = rest.split()[0].rstrip(".:)#")
+    return bool(token) and is_number(token)
+
+
+def _is_allcaps_heading(text: str) -> bool:
+    """
+    Match shout-case headings such as "GUILT" or "THE FIVE MODES".
+
+    Lines containing a NOT_CHAPTER word ("APPENDIX", "CONTENTS") are
+    never headings, so front and back matter keeps getting dropped.
+    """
+    stripped = text.strip()
+    if not _ALLCAPS_RE.match(stripped):
+        return False
+    return not any(
+        word.strip("'\",.:;!?()").lower() in NOT_CHAPTER
+        for word in stripped.split()
+    )
+
+
 def is_chapter(s: str) -> bool:
     """
     Check if a string contains the word "chapter", a Roman numeral, a
-    spelled-out number, or a digit.
+    spelled-out number, a digit, a numbered section ("1. Introduction",
+    "Part 1", "Lesson One"), or a shout-case heading ("GUILT").
     Arguments:
         s (str): The string to check.
     Returns bool: True if the string meets the criteria, False otherwise.
     """
     lower_s = s.lower().strip()
-    return lower_s.startswith("chapter") or (
-        len(lower_s.split()) == 1 and is_number(lower_s)
-    )
+    if lower_s.startswith("chapter"):
+        return True
+    if len(lower_s.split()) == 1 and is_number(lower_s.strip(".:)#")):
+        return True
+    if _NUMBERED_RE.match(lower_s) or _ROMAN_NUMBERED_RE.match(lower_s):
+        return True
+    if _is_section_heading(lower_s):
+        return True
+    return _is_allcaps_heading(s.strip())
 
 
 def is_not_chapter(paragraph: str, metadata: dict) -> bool:

@@ -220,6 +220,61 @@ class TestEpubContentRetention:
         chapters = list(converter.parse_file())
         assert chapters == ["First body.", "Continuation body."]
 
+    def test_other_split_prefixes_stream(self, epub_text_extractor, metadata):
+        book = _memory_book(
+            [
+                (
+                    "tmpA1B2_split_000.html",
+                    "<p>Front stuff here.</p>",
+                ),
+                (
+                    "tmpA1B2_split_001.html",
+                    "<p>Chapter One</p><p>Body.</p>",
+                ),
+                (
+                    "tmpA1B2_split_002.html",
+                    "<p>More body.</p>",
+                ),
+            ]
+        )
+        converter = self._converter(book, epub_text_extractor, metadata)
+        chapters = list(converter.parse_file())
+        assert chapters == ["Body.", "More body."]
+
+    def test_image_ocr_cannot_trigger_drop(
+        self, metadata, fake_ocr_provider_class
+    ):
+        extractor = EpubTextExtractor(
+            ocr_provider=fake_ocr_provider_class(response="contents")
+        )
+        book = _memory_book(
+            [
+                (
+                    "chapter1.html",
+                    '<img src="images/ornament.jpg"/>'
+                    "<p>Chapter One</p><p>Body.</p>",
+                )
+            ]
+        )
+        from ebooklib import epub as _epub
+
+        book.add_item(
+            _epub.EpubItem(
+                uid="ornament.jpg",
+                file_name="images/ornament.jpg",
+                media_type="image/jpeg",
+                content=b"\xff\xd8\xfffakejpeg",
+            )
+        )
+        converter = self._converter(book, extractor, metadata)
+        chapters = list(converter.parse_file())
+        assert chapters == ["Body."]
+
+    def test_text_trigger_still_drops(self, epub_text_extractor, metadata):
+        book = _memory_book([("chapter1.html", "<p>see contents page 5</p>")])
+        converter = self._converter(book, epub_text_extractor, metadata)
+        assert list(converter.parse_file()) == []
+
     def test_marked_chapter_includes_image_ocr_text(
         self, epub_text_extractor, metadata
     ):

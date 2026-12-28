@@ -118,6 +118,33 @@ class TestIsChapter:
         assert not is_chapter("Introduction")
 
 
+class TestIsChapterSections:
+    def test_keyword_plus_number(self):
+        assert is_chapter("PART 1: PLANNING FOR SUCCESS")
+        assert is_chapter("Part One")
+        assert is_chapter("Lesson 3")
+        assert is_chapter("Day 12")
+
+    def test_numbered_title(self):
+        assert is_chapter("1. Introduction")
+        assert is_chapter("IV. The Title")
+        assert is_chapter("iii. the turning point")
+
+    def test_keyword_alone_is_not_chapter(self):
+        assert not is_chapter("Part")
+        assert not is_chapter("Step by step")
+
+    def test_allcaps_heading(self):
+        assert is_chapter("GUILT")
+        assert is_chapter("THE FIVE MODES")
+
+    def test_allcaps_front_matter_is_not_chapter(self):
+        assert not is_chapter("APPENDIX")
+        assert not is_chapter("CONTENTS")
+        assert not is_chapter("TABLE OF CONTENTS")
+        assert not is_chapter("INTRODUCTION")
+
+
 class TestIsNotChapter:
     def test_title_match(self):
         assert is_not_chapter("My Awesome Book", {"title": "My Awesome Book"})

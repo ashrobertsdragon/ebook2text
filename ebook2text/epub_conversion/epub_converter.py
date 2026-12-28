@@ -35,13 +35,13 @@ def _is_split_chunk(file_name: str) -> bool:
     """
     Whether the item is part of a Calibre-style split chapter stream.
 
-    Such chunks share one chapter flow across files, so once the first
+    Calibre names these chunks ``index_split_*``, ``tmpXXXX_split_*``,
+    ``dummy_split_*``, ``part0000_split_*``, and similar variants; such
+    chunks share one chapter flow across files, so once the first
     chapter marker is seen the unmarked chunks that follow are chapter
     continuations rather than front matter.
     """
-    return (
-        PurePosixPath(file_name or "").stem.lower().startswith("index_split_")
-    )
+    return "_split_" in PurePosixPath(file_name or "").stem.lower()
 
 
 class EpubConverter:
@@ -123,7 +123,12 @@ class EpubConverter:
         marker_at: int | None = None
         for i, element in enumerate(elements[: self.max_lines_to_check]):
             text = self.text_extractor.extract_text(element, self.epub_book)
-            if any(word in NOT_CHAPTER for word in text.split()):
+            # Image OCR is too unreliable for drop decisions: a decorative
+            # ornament OCRing as "contents" must not discard real chapters.
+            # Images can still form chapter markers (e.g. scanned headings).
+            if element.name != "img" and any(
+                word in NOT_CHAPTER for word in text.split()
+            ):
                 return ""
             if is_chapter(text):
                 marker_at = i + 1
