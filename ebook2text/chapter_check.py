@@ -227,12 +227,16 @@ _SECTION_KEYWORDS = frozenset(
         "book",
         "unit",
         "module",
+        "tool",
+        "trick",
+        "strategy",
     }
 )
 
 _NUMBERED_RE = re.compile(r"^[0-9]{1,3}[.\)]\s+\S")
 _ROMAN_NUMBERED_RE = re.compile(r"^[ivxlcm]{1,6}[.\)]\s+\S")
 _GLUED_NUMBER_RE = re.compile(r"^[0-9]{1,3}(?=[A-Z])")
+_HASHNUM_RE = re.compile(r"^[A-Z].{0,60}#\d+")
 _GLUED_ROMAN_RE = re.compile(r"^[IVXLCM]{1,6}(?=[A-Z])")
 _SECTION_GLUED_RE = re.compile(
     r"^(part|lesson|step|stage|phase|act|day|week|rule|tip|secret|law|"
@@ -311,7 +315,11 @@ def is_chapter(s: str) -> bool:
     if _NUMBERED_RE.match(lower_s) or _ROMAN_NUMBERED_RE.match(lower_s):
         return True
     stripped = s.strip()
-    if _GLUED_NUMBER_RE.match(stripped) or _is_glued_roman_heading(stripped):
+    if (
+        _GLUED_NUMBER_RE.match(stripped)
+        or _HASHNUM_RE.match(stripped)
+        or _is_glued_roman_heading(stripped)
+    ):
         return True
     if _is_section_heading(lower_s) or _SECTION_GLUED_RE.match(stripped):
         return True

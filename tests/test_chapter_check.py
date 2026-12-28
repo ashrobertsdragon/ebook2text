@@ -146,6 +146,11 @@ class TestIsChapterSections:
         assert not is_chapter("3d printing primer")
         assert not is_chapter("Ivy League schools")
 
+    def test_hash_number_headings(self):
+        assert is_chapter("Writing Tool #6: Play with Words")
+        assert is_chapter("Tool #6")
+        assert not is_chapter("the tools are here")
+
     def test_keyword_alone_is_not_chapter(self):
         assert not is_chapter("Part")
         assert not is_chapter("Step by step")
