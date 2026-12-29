@@ -13,9 +13,6 @@ from ebook2text.chapter_check import NOT_CHAPTER, is_chapter
 from ebook2text.epub_conversion.epub_text_extractor import EpubTextExtractor
 from ebook2text.text_utilities import desmarten_text
 
-# Front/back matter signals are short lines ("About the Author",
-# "Copyright ..."); body prose that merely mentions such a word runs
-# longer and must not discard the item.
 _TRIGGER_MAX_LEN = 64
 
 
@@ -89,7 +86,8 @@ class EpubConverter:
         self.metadata = metadata
         self.text_extractor = text_extractor
         self._chapter_separator = "\n***\n"
-        self.max_lines_to_check = 6
+
+        self.max_lines_to_check = 10
         self._saw_chapter_marker = False
 
     def _read_file(self, file_path: Path) -> EpubBook:
@@ -131,10 +129,7 @@ class EpubConverter:
             if is_chapter(text):
                 marker_at = i + 1
                 break
-            # Only short lines signal front/back matter: body prose
-            # mentioning "page", "forward", or "about" must not discard
-            # real chapters. Image OCR is too unreliable for drop
-            # decisions at all, but images can still form markers.
+
             if (
                 element.name != "img"
                 and len(text) <= _TRIGGER_MAX_LEN
@@ -185,11 +180,6 @@ class EpubConverter:
                 yielded_any = True
                 yield self.clean_text(chapter_text)
         if not yielded_any:
-            # The filename gate is only a heuristic: when it eliminates
-            # the whole book (e.g. a publisher shipped the full text as
-            # index.html), give the skipped files a chance under the
-            # content rules. Genuine nav pages still drop for lack of
-            # chapter markers.
             for item in skipped:
                 if chapter_text := self._process_chapter_text(item):
                     yield self.clean_text(chapter_text)

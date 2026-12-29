@@ -154,7 +154,7 @@ class TestEpubContentRetention:
         converter.metadata = metadata
         converter.text_extractor = epub_text_extractor
         converter._chapter_separator = "\n***\n"
-        converter.max_lines_to_check = 6
+        converter.max_lines_to_check = 10
         converter._saw_chapter_marker = False
         return converter
 
@@ -347,6 +347,22 @@ class TestEpubContentRetention:
         converter = self._converter(book, epub_text_extractor, metadata)
         chapters = list(converter.parse_file())
         assert chapters == ["Body text here."]
+
+    def test_marker_after_front_matter_is_found(
+        self, epub_text_extractor, metadata
+    ):
+        filler = "".join(f"<p>Filler line {i}.</p>" for i in range(8))
+        book = _memory_book(
+            [
+                (
+                    "index.html",
+                    f"{filler}<p>PART I: A New Start</p><p>Body.</p>",
+                )
+            ]
+        )
+        converter = self._converter(book, epub_text_extractor, metadata)
+        chapters = list(converter.parse_file())
+        assert chapters == ["Body."]
 
     def test_marked_chapter_includes_image_ocr_text(
         self, epub_text_extractor, metadata
