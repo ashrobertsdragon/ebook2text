@@ -173,11 +173,24 @@ class EpubConverter:
                 separator.
         """
         self._saw_chapter_marker = False
+        skipped: list[EpubItem] = []
+        yielded_any = False
         for item in self._get_items():
-            if (
-                item.get_type() == ebooklib.ITEM_DOCUMENT
-                and not _is_skippable_file(item.file_name, self.metadata)
-            ):
+            if item.get_type() != ebooklib.ITEM_DOCUMENT:
+                continue
+            if _is_skippable_file(item.file_name, self.metadata):
+                skipped.append(item)
+                continue
+            if chapter_text := self._process_chapter_text(item):
+                yielded_any = True
+                yield self.clean_text(chapter_text)
+        if not yielded_any:
+            # The filename gate is only a heuristic: when it eliminates
+            # the whole book (e.g. a publisher shipped the full text as
+            # index.html), give the skipped files a chance under the
+            # content rules. Genuine nav pages still drop for lack of
+            # chapter markers.
+            for item in skipped:
                 if chapter_text := self._process_chapter_text(item):
                     yield self.clean_text(chapter_text)
 

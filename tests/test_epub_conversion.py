@@ -275,6 +275,39 @@ class TestEpubContentRetention:
         converter = self._converter(book, epub_text_extractor, metadata)
         assert list(converter.parse_file()) == []
 
+    def test_skipped_file_rescued_when_nothing_else_yields(
+        self, epub_text_extractor, metadata
+    ):
+        book = _memory_book(
+            [
+                ("toc.html", "<p>Contents</p>"),
+                (
+                    "index.html",
+                    "<p>INTERNAL DIALOGUE</p><p>Body.</p>",
+                ),
+            ]
+        )
+        converter = self._converter(book, epub_text_extractor, metadata)
+        assert list(converter.parse_file()) == ["Body."]
+
+    def test_skipped_files_stay_skipped_when_content_yields(
+        self, epub_text_extractor, metadata
+    ):
+        book = _memory_book(
+            [
+                (
+                    "toc.html",
+                    "<p>Contents</p><p>Chapter One</p><p>TOC body.</p>",
+                ),
+                (
+                    "chapter1.html",
+                    "<p>Chapter Two</p><p>Real.</p>",
+                ),
+            ]
+        )
+        converter = self._converter(book, epub_text_extractor, metadata)
+        assert list(converter.parse_file()) == ["Real."]
+
     def test_marker_beats_trigger_word(self, epub_text_extractor, metadata):
         book = _memory_book(
             [
