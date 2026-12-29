@@ -238,12 +238,31 @@ _ROMAN_NUMBERED_RE = re.compile(r"^[ivxlcm]{1,6}[.\)]\s+\S")
 _GLUED_NUMBER_RE = re.compile(r"^[0-9]{1,3}(?=[A-Z])")
 _HASHNUM_RE = re.compile(r"^[A-Z].{0,60}#\d+")
 _GLUED_ROMAN_RE = re.compile(r"^[IVXLCM]{1,6}(?=[A-Z])")
-_SECTION_GLUED_RE = re.compile(
+_SECTION_KEYWORD_RE = re.compile(
     r"^(part|lesson|step|stage|phase|act|day|week|rule|tip|secret|law|"
-    r"principle|habit|mistake|exercise|book|unit|module)"
-    r"[\s#.:]*([IVXLCM]+|\d{1,3})(?=[\s#.:,;!?A-Z]|$)",
+    r"principle|habit|mistake|exercise|book|unit|module)\b",
     re.IGNORECASE,
 )
+_SECTION_NUMBER_RE = re.compile(r"^[\s#.:]*([IVXLCM]+|\d{1,3})")
+
+
+def _is_glued_section_heading(text: str) -> bool:
+    """Match keyword-plus-number headings such as "Part IWriting".
+
+    The numeral run must be followed by the end of the line, a
+    non-letter, or an uppercase letter; otherwise ordinary words such
+    as "Action" would match as "Act" plus a Roman numeral.
+    """
+    keyword = _SECTION_KEYWORD_RE.match(text)
+    if not keyword:
+        return False
+    number = _SECTION_NUMBER_RE.match(text[keyword.end() :])
+    if not number:
+        return False
+    tail = text[keyword.end() + number.end() :]
+    return tail == "" or not tail[0].isalpha() or tail[0].isupper()
+
+
 _PUNCT = ".:)#,"
 _ALLCAPS_RE = re.compile(r"^[A-Z0-9][A-Z0-9\s'&,\-:;!/()]{1,49}$")
 
@@ -309,8 +328,6 @@ def is_chapter(s: str) -> bool:
         and token not in {"c", "d", "m"}
         and is_number(token)
     ):
-        # Lone C/D/M lines are index letters or initials, never chapters;
-        # I/V/X/L stay valid as low chapter numbers.
         return True
     if _NUMBERED_RE.match(lower_s) or _ROMAN_NUMBERED_RE.match(lower_s):
         return True
@@ -321,7 +338,7 @@ def is_chapter(s: str) -> bool:
         or _is_glued_roman_heading(stripped)
     ):
         return True
-    if _is_section_heading(lower_s) or _SECTION_GLUED_RE.match(stripped):
+    if _is_section_heading(lower_s) or _is_glued_section_heading(stripped):
         return True
     return _is_allcaps_heading(stripped)
 

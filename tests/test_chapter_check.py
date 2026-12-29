@@ -27,19 +27,19 @@ class TestRomanToInt:
 
     def test_invalid_roman_numerals(self):
         with pytest.raises(ValueError):
-            roman_to_int("IIII")  # Too many consecutive I's
+            roman_to_int("IIII")
         with pytest.raises(ValueError):
-            roman_to_int("VV")  # Duplicate V
+            roman_to_int("VV")
         with pytest.raises(ValueError):
-            roman_to_int("VX")  # Invalid subtraction
+            roman_to_int("VX")
         with pytest.raises(ValueError):
-            roman_to_int("IC")  # Invalid subtraction
+            roman_to_int("IC")
         with pytest.raises(ValueError):
-            roman_to_int("IM")  # Invalid subtraction
+            roman_to_int("IM")
         with pytest.raises(ValueError):
-            roman_to_int("A")  # Invalid character
+            roman_to_int("A")
         with pytest.raises(ValueError):
-            roman_to_int("")  # Empty string
+            roman_to_int("")
 
     def test_wrong_type(self):
         with pytest.raises(TypeError):
@@ -51,7 +51,7 @@ class TestWordToNum:
         assert word_to_num("zero") == 0
         assert word_to_num("one") == 1
         assert word_to_num("twenty-one") == 21
-        assert word_to_num("Thirty-Five") == 35  # Case-insensitive
+        assert word_to_num("Thirty-Five") == 35
         assert word_to_num("ninety-nine") == 99
 
     def test_invalid_numbers(self):
@@ -150,6 +150,13 @@ class TestIsChapterSections:
         assert is_chapter("Writing Tool #6: Play with Words")
         assert is_chapter("Tool #6")
         assert not is_chapter("the tools are here")
+
+    def test_glued_keyword_needs_real_numeral(self):
+        assert is_chapter("Part IWriting Rules")
+        assert is_chapter("Act II: The Complication")
+        assert not is_chapter("Action/Adventure")
+        assert not is_chapter("Active measures")
+        assert not is_chapter("Party games for writers")
 
     def test_keyword_alone_is_not_chapter(self):
         assert not is_chapter("Part")
